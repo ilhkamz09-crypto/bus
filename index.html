@@ -97,6 +97,9 @@
       <label>Willemspoort → Avans <input name="halteAvans" type="number" min="0" max="60"></label>
       <label>Avans → Willemspoort <input name="avansHalte" type="number" min="0" max="60"></label>
     </fieldset>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--tekst)">
+      <input name="locatie" type="checkbox" style="width:auto"> Locatie gebruiken: in Waalwijk heen, in Den Bosch terug
+    </label>
     <button class="knop" type="submit">Opslaan</button>
   </form>
 </div>
@@ -110,7 +113,45 @@ const $ = id => document.getElementById(id);
 let inst = JSON.parse(localStorage.getItem(OPSLAG) || '{}');
 let live = JSON.parse(localStorage.getItem(OPSLAG + '.data') || 'null');
 let dienst = null;                         // dienstregeling.json
-let gekozenTab = null;                     // null = automatisch
+
+// ---------- zelf gekozen tab: blijft 30 min staan, ook na verversen ----------
+const TAB_GELDIG = 30 * 60000;
+function handmatigeTab() {
+  const k = JSON.parse(localStorage.getItem(OPSLAG + '.tab') || 'null');
+  return k && Date.now() - k.tijd < TAB_GELDIG ? k.tab : null;
+}
+function kiesTab(tab) {
+  localStorage.setItem(OPSLAG + '.tab', JSON.stringify({ tab, tijd: Date.now() }));
+  toon();
+}
+
+// ---------- locatie: Waalwijk = heen, Den Bosch = terug ----------
+const PLEKKEN = { waalwijk: [51.6872, 5.0715], denbosch: [51.6861, 5.2862] };   // Vredesplein, Willemspoort
+const PLEK_STRAAL_KM = 10;
+const PLEK_GELDIG = 20 * 60000;
+function afstandKm([a1, o1], [a2, o2]) {
+  const r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
+  const h = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+function huidigePlek() {
+  if (inst.locatie === false) return null;
+  const p = JSON.parse(localStorage.getItem(OPSLAG + '.plek') || 'null');
+  return p && Date.now() - p.tijd < PLEK_GELDIG ? p.naam : null;
+}
+function bepaalPlek() {
+  if (inst.locatie === false || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos => {
+    const hier = [pos.coords.latitude, pos.coords.longitude];
+    const dW = afstandKm(hier, PLEKKEN.waalwijk), dB = afstandKm(hier, PLEKKEN.denbosch);
+    const naam = Math.min(dW, dB) <= PLEK_STRAAL_KM ? (dW < dB ? 'waalwijk' : 'denbosch') : null;
+    const oud = huidigePlek();
+    localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now() }));
+    // Ben je verplaatst naar de andere stad? Dan geldt je oude tab-keuze niet meer
+    if (naam && oud && naam !== oud) localStorage.removeItem(OPSLAG + '.tab');
+    toon();
+  }, () => {}, { maximumAge: 5 * 60000, timeout: 10000 });
+}
 
 // Instellen via link: ...#url=<exec-link>&sleutel=<woord>  (achter # gaat niet naar de server)
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -221,8 +262,15 @@ function plan(nu) {
   const L = lopen();
   const alle = lessen();
   const vandaag = lesdag(alle, nu);
-  const p = { vandaag };
-  if (vandaag && nu < plusMin(vandaag.eerste.s, -L.halteAvans)) {
+  const p = { vandaag, plek: huidigePlek() };
+  if (p.plek === 'waalwijk') {
+    // In Waalwijk: altijd heen
+    p.richting = 'heen';
+    if (vandaag && nu < plusMin(vandaag.eerste.s, -L.halteAvans)) { p.les = vandaag.eerste; p.uiterlijk = plusMin(vandaag.eerste.s, -L.halteAvans); }
+  } else if (p.plek === 'denbosch') {
+    // In Den Bosch: altijd terug
+    p.richting = 'terug';
+  } else if (vandaag && nu < plusMin(vandaag.eerste.s, -L.halteAvans)) {
     p.richting = 'heen'; p.les = vandaag.eerste;
     p.uiterlijk = plusMin(vandaag.eerste.s, -L.halteAvans);
   } else if (vandaag && nu < plusMin(vandaag.laatste.e, 120)) {
@@ -242,7 +290,7 @@ function toon() {
   const nu = new Date();
   const L = lopen();
   const p = plan(nu);
-  const richting = gekozenTab || p.richting;
+  const richting = handmatigeTab() || p.richting;
   $('tab-heen').setAttribute('aria-selected', richting === 'heen');
   $('tab-terug').setAttribute('aria-selected', richting === 'terug');
   $('route').innerHTML = richting === 'heen'
@@ -273,10 +321,13 @@ function toon() {
       klasse = 'neutraal';
     }
   } else {
-    if (p.richting === 'terug' && p.les) {
-      const vroegst = new Date(Math.max(plusMin(nu, L.avansHalte), plusMin(p.vanaf, L.avansHalte)));
+    {
+      // Terug: de eerste bus die je haalt na je laatste les (of vanaf nu)
+      const v = p.vandaag;
+      const lesBezig = v && nu < v.laatste.e;
+      const vroegst = new Date(Math.max(plusMin(nu, L.avansHalte), lesBezig ? plusMin(v.laatste.e, L.avansHalte) : 0));
       beste = kiesTerug(lijst, vroegst);
-      const klaar = nu < p.vanaf ? `Laatste les tot ${hm(p.vanaf)}` : 'Je lessen zijn klaar';
+      const klaar = lesBezig ? `Laatste les tot ${hm(v.laatste.e)}` : v ? 'Je lessen zijn klaar' : 'Eerstvolgende bus naar huis';
       if (beste) {
         const weg = plusMin(beste.vertrek, -L.avansHalte), m = minTot(weg, nu);
         html = `<div class="label">Vertrek van Avans</div>
@@ -288,10 +339,6 @@ function toon() {
         html = `<div class="groot" style="font-size:18px">Geen bus meer vandaag</div><div class="klein">${klaar}.</div>`;
         klasse = 'let';
       }
-    } else {
-      beste = kiesTerug(lijst, plusMin(nu, L.avansHalte));
-      html = vooruit(p, nu, 'terug');
-      klasse = 'neutraal';
     }
   }
   $('advies').innerHTML = html ? `<div class="advies ${klasse}">${html}</div>` : '';
@@ -323,7 +370,8 @@ function toon() {
   // Voet
   $('rooster-kort').textContent = live && live.roosterFout ? 'Agenda: fout'
     : p.vandaag ? `Vandaag les ${hm(p.vandaag.eerste.s)}–${hm(p.vandaag.laatste.e)}` : 'Vandaag geen les';
-  $('bijgewerkt').textContent = live && live._opgehaald ? 'live ' + hm(new Date(live._opgehaald)) : 'dienstregeling';
+  const plekNaam = { waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek];
+  $('bijgewerkt').textContent = [plekNaam, live && live._opgehaald ? 'live ' + hm(new Date(live._opgehaald)) : 'dienstregeling'].filter(Boolean).join(' · ');
 }
 
 // Geen les (meer) vandaag: kijk vooruit naar de volgende lesdag
@@ -352,27 +400,30 @@ function toonInstellingen() {
   const f = $('inst-form'), L = lopen();
   f.url.value = inst.url || ''; f.sleutel.value = inst.sleutel || '';
   for (const k of Object.keys(STANDAARD_LOPEN)) f[k].value = L[k];
+  f.locatie.checked = inst.locatie !== false;
 }
 $('inst-form').addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, l = {};
   for (const k of Object.keys(STANDAARD_LOPEN)) l[k] = Number(f[k].value || STANDAARD_LOPEN[k]);
-  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l };
+  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l, locatie: f.locatie.checked };
   localStorage.setItem(OPSLAG, JSON.stringify(inst));
   $('instellingen').hidden = true; $('hoofd').hidden = false;
+  bepaalPlek();
   laad();
 });
 $('open-inst').addEventListener('click', toonInstellingen);
 $('vernieuw').addEventListener('click', laad);
-$('tab-heen').addEventListener('click', () => { gekozenTab = 'heen'; toon(); });
-$('tab-terug').addEventListener('click', () => { gekozenTab = 'terug'; toon(); });
+$('tab-heen').addEventListener('click', () => kiesTab('heen'));
+$('tab-terug').addEventListener('click', () => kiesTab('terug'));
 
 // Elke keer dat je de app opent: meteen verse tijden
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { gekozenTab = null; laad(); }
+  if (document.visibilityState === 'visible') { bepaalPlek(); laad(); }
 });
 setInterval(laad, 30000);
 setInterval(toon, 10000);
+bepaalPlek();
 laad();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
