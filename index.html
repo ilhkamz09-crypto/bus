@@ -207,13 +207,13 @@ function kiesHeen(lijst, uiterlijkBijHalte, vroegstWeg) {
   const snel = [...kan].reverse().find(b => isSnel(b.lijn));
   return snel && minTot(laatste.vertrek, snel.vertrek) <= 10 ? snel : laatste;
 }
-// Terug: de eerste bus die je haalt (liefst een snelle lijn, tenzij die >10 min later gaat)
+// Terug: de bus waarmee je het vroegst thuis bent; bij (bijna) gelijke aankomst de latere, dan wacht je minder
 function kiesTerug(lijst, vroegstBijHalte) {
-  const kan = lijst.filter(b => !b.vervallen && b.vertrek >= vroegstBijHalte);
+  const kan = lijst.filter(b => !b.vervallen && b.vertrek >= vroegstBijHalte).slice(0, 8);
   if (!kan.length) return null;
-  const eerste = kan[0];
-  const snel = kan.find(b => isSnel(b.lijn));
-  return snel && minTot(snel.vertrek, eerste.vertrek) <= 10 ? snel : eerste;
+  const vroegsteAankomst = Math.min(...kan.map(b => b.aankomst.getTime()));
+  const goed = kan.filter(b => b.aankomst.getTime() - vroegsteAankomst <= 2 * 60000);
+  return goed[goed.length - 1];
 }
 
 // ---------- wat wil je nu zien? ----------
