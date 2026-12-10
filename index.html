@@ -212,8 +212,9 @@ function bussen(richting, dag) {
     .map(([, lijn, , v, a, rit]) => ({ lijn, rit, gepland: opTijd(dag, v), plandAankomst: opTijd(dag, a) }));
   const liveLijst = (live && live[richting]) || [];
   for (const b of lijst) {
-    // Live tijd alleen gebruiken als de geplande tijd precies overeenkomt met de dienstregeling
-    const l = liveLijst.find(x => x.lijn === b.lijn && x.gepland && zelfdeMinuut(t(x.gepland), b.gepland));
+    // Live koppelen op ritnummer (zelfde rit als in de dienstregeling), anders op exact dezelfde geplande tijd
+    const l = liveLijst.find(x => x.rit && b.rit === 'ARR:' + x.rit && (!x.datum || x.datum.replaceAll('-', '') === code))
+      || liveLijst.find(x => x.lijn === b.lijn && x.gepland && zelfdeMinuut(t(x.gepland), b.gepland));
     let vertraging = 0;
     if (l) {
       const v = Math.round((t(l.vertrek) - t(l.gepland)) / 60000);
@@ -309,7 +310,7 @@ function toon() {
         const weg = plusMin(beste.vertrek, -L.huisHalte), m = minTot(weg, nu);
         html = `<div class="label">Vertrek van huis</div>
           <div class="groot">${hm(weg)}<small>${m <= 0 ? 'nu!' : 'over ' + duur(m)}</small></div>
-          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Vredesplein${beste.vertraging ? ` <span class="te-laat">(+${beste.vertraging})</span>` : ''}</div>
+          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Vredesplein${beste.vertraging ? ` <span class="te-laat">(${beste.vertraging > 0 ? "+" : ""}${beste.vertraging})</span>` : ''}</div>
           <div class="klein">Willemspoort ${hm(beste.aankomst)} · bij Avans ${hm(plusMin(beste.aankomst, L.halteAvans))} · ${les}</div>`;
         klasse = m <= 5 ? 'let' : '';
       } else {
@@ -332,7 +333,7 @@ function toon() {
         const weg = plusMin(beste.vertrek, -L.avansHalte), m = minTot(weg, nu);
         html = `<div class="label">Vertrek van Avans</div>
           <div class="groot">${hm(weg)}<small>${m <= 0 ? 'nu!' : 'over ' + duur(m)}</small></div>
-          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Willemspoort${beste.vertraging ? ` <span class="te-laat">(+${beste.vertraging})</span>` : ''}</div>
+          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Willemspoort${beste.vertraging ? ` <span class="te-laat">(${beste.vertraging > 0 ? "+" : ""}${beste.vertraging})</span>` : ''}</div>
           <div class="klein">Vredesplein ${hm(beste.aankomst)} · thuis ${hm(plusMin(beste.aankomst, L.halteHuis))} · ${klaar}</div>`;
         klasse = m <= 5 ? 'let' : '';
       } else {
@@ -359,7 +360,7 @@ function toon() {
         <div class="tijd">${hm(b.vertrek)}${b.vertraging ? `<s>${hm(b.gepland)}</s>` : ''}</div>
         <div class="sub">${b.vervallen ? '<span class="vervallen">Rijdt niet</span>' :
           `aankomst ${hm(b.aankomst)}` +
-          (b.vertraging > 0 ? ` · <span class="te-laat">+${b.vertraging} min</span>` : '') +
+          (b.vertraging > 0 ? ` · <span class="te-laat">+${b.vertraging} min</span>` : b.vertraging < 0 ? ` · <span class="live">${-b.vertraging} min eerder</span>` : '') +
           (b.live && !b.vertraging ? ' · <span class="live">op tijd</span>' : '') +
           (telaat ? ' · <span class="te-laat">te laat voor je les</span>' : '')}</div>
       </div>
