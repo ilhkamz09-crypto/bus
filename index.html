@@ -11,7 +11,7 @@
 <style>
   :root {
     --bg: #0f1115; --kaart: #1a1d24; --rand: #2a2e38; --tekst: #eef0f4; --zacht: #9aa1ad;
-    --l300: #e2a32b; --l301: #4a9eff; --goed: #3ecf8e; --let: #ff8a4c; --fout: #ff5d5d;
+    --snel: #e2a32b; --gewoon: #4a9eff; --goed: #3ecf8e; --let: #ff8a4c; --fout: #ff5d5d;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--tekst);
@@ -30,7 +30,10 @@
   .advies { border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: #1f2a24; border: 1px solid #2d4a3a; }
   .advies.let { background: #2c2219; border-color: #4f3a25; }
   .advies.neutraal { background: var(--bg); border-color: var(--rand); }
-  .advies .groot { font-size: 17px; font-weight: 700; }
+  .advies .label { color: var(--zacht); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .advies .groot { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .advies .groot small { font-size: 15px; font-weight: 600; color: var(--zacht); margin-left: 6px; }
+  .advies .bus { font-size: 15px; font-weight: 600; margin-top: 4px; }
   .advies .klein { color: var(--zacht); font-size: 13px; margin-top: 2px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px;
@@ -40,23 +43,24 @@
   li.beste + li { border-top-color: transparent; }
   li.weg { opacity: .45; }
   .lijn { font-weight: 800; font-size: 14px; text-align: center; border-radius: 7px; padding: 4px 0; color: #111; }
-  .l300 { background: var(--l300); } .l301 { background: var(--l301); }
+  .snel { background: var(--snel); } .gewoon { background: var(--gewoon); }
   .tijd { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
   .tijd s { color: var(--zacht); font-weight: 400; font-size: 13px; margin-left: 4px; }
   .sub { color: var(--zacht); font-size: 12.5px; }
   .over { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
   .over small { display: block; font-weight: 400; color: var(--zacht); font-size: 11.5px; }
-  .te-laat { color: var(--let); } .vervallen { color: var(--fout); }
-  .voet { display: flex; justify-content: space-between; color: var(--zacht); font-size: 11.5px; margin-top: 10px; }
-  .leeg { color: var(--zacht); text-align: center; padding: 14px 0; }
+  .te-laat { color: var(--let); } .vervallen { color: var(--fout); } .live { color: var(--goed); }
+  .voet { display: flex; justify-content: space-between; gap: 8px; color: var(--zacht); font-size: 11.5px; margin-top: 10px; }
+  .leeg { color: var(--zacht); text-align: center; padding: 14px 0; display: block !important; }
   .melding { color: var(--let); font-size: 12.5px; margin-top: 8px; }
   form { display: grid; gap: 10px; }
+  fieldset { border: 1px solid var(--rand); border-radius: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+  legend { color: var(--zacht); font-size: 13px; padding: 0 4px; }
   label { display: grid; gap: 4px; font-size: 13px; color: var(--zacht); }
   input { font: inherit; color: var(--tekst); background: var(--bg); border: 1px solid var(--rand);
     border-radius: 9px; padding: 9px 10px; width: 100%; }
   .knop { border: 0; border-radius: 10px; padding: 10px; font: inherit; font-weight: 700; cursor: pointer;
     background: var(--goed); color: #08140e; }
-  .knop.tweede { background: var(--rand); color: var(--tekst); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -72,7 +76,7 @@
   </div>
   <div class="route" id="route"></div>
   <div id="advies"></div>
-  <ul id="lijst"><li class="leeg" style="display:block">Laden…</li></ul>
+  <ul id="lijst"><li class="leeg">Laden…</li></ul>
   <div class="melding" id="melding" hidden></div>
   <div class="voet"><span id="rooster-kort"></span><span id="bijgewerkt"></span></div>
 </div>
@@ -86,204 +90,277 @@
     <label>Sleutel (hetzelfde woord als in het script)
       <input name="sleutel" type="text" autocomplete="off">
     </label>
-    <label>Minuten lopen tussen halte en lokaal
-      <input name="lopen" type="number" min="0" max="30" value="7">
-    </label>
+    <fieldset>
+      <legend>Looptijden (minuten)</legend>
+      <label>Huis → Vredesplein <input name="huisHalte" type="number" min="0" max="60"></label>
+      <label>Vredesplein → huis <input name="halteHuis" type="number" min="0" max="60"></label>
+      <label>Willemspoort → Avans <input name="halteAvans" type="number" min="0" max="60"></label>
+      <label>Avans → Willemspoort <input name="avansHalte" type="number" min="0" max="60"></label>
+    </fieldset>
     <button class="knop" type="submit">Opslaan</button>
-    <button class="knop tweede" type="button" id="demo">Probeer met voorbeelddata</button>
   </form>
 </div>
 
 <script>
 const OPSLAG = 'busNaarSchool.v1';
-const VOORKEUR = '300';           // liefst lijn 300, anders 301
-const REISTIJD_SCHATTING = 20;    // minuten Vredesplein -> Onderwijsboulevard (als live data nog niet zo ver vooruit kijkt)
+const SNELLE_LIJNEN = ['300', '532'];      // liefst deze (300 t/m 12-12-2026, daarna 532); anders 301/330
+const STANDAARD_LOPEN = { huisHalte: 4, halteHuis: 4, halteAvans: 9, avansHalte: 6 };
 
 const $ = id => document.getElementById(id);
 let inst = JSON.parse(localStorage.getItem(OPSLAG) || '{}');
-let data = JSON.parse(localStorage.getItem(OPSLAG + '.data') || 'null');
-let gekozenTab = null;            // null = automatisch
-const params = new URLSearchParams(location.search);
-if (params.has('demo')) inst.demo = true;
-// Instellen via link: ...#url=<exec-link>&sleutel=<woord>  (staat achter #, gaat dus niet naar de server)
+let live = JSON.parse(localStorage.getItem(OPSLAG + '.data') || 'null');
+let dienst = null;                         // dienstregeling.json
+let gekozenTab = null;                     // null = automatisch
+
+// Instellen via link: ...#url=<exec-link>&sleutel=<woord>  (achter # gaat niet naar de server)
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get('url')) {
-  inst = { url: hash.get('url'), sleutel: hash.get('sleutel') || '', lopen: Number(hash.get('lopen') || 7) };
+  inst = { ...inst, url: hash.get('url'), sleutel: hash.get('sleutel') || '' };
   localStorage.setItem(OPSLAG, JSON.stringify(inst));
   history.replaceState(null, '', location.pathname + location.search);
 }
+const lopen = () => ({ ...STANDAARD_LOPEN, ...(inst.lopen && typeof inst.lopen === 'object' ? inst.lopen : {}) });
 
 // ---------- tijd-hulpjes ----------
-const t = s => new Date(s);       // "2026-12-10T16:28:00" = lokale tijd
+const t = s => new Date(s);
 const hm = d => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const minTot = (d, nu) => Math.round((d - nu) / 60000);
 const zelfdeDag = (a, b) => a.toDateString() === b.toDateString();
 const plusMin = (d, m) => new Date(d.getTime() + m * 60000);
+const dagCode = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+const opTijd = (dag, hhmm) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(dag); d.setHours(0, 0, 0, 0); return plusMin(d, h * 60 + m); };
+const isSnel = lijn => SNELLE_LIJNEN.includes(lijn);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- data ophalen ----------
-async function laad() {
-  if (inst.demo) { data = demoData(); return toon(); }
-  if (!inst.url) { toonInstellingen(); return; }
+async function laadDienstregeling() {
+  try {
+    const r = await fetch('dienstregeling.json', { cache: 'no-cache' });
+    dienst = await r.json();
+  } catch (e) { /* offline: service worker geeft de bewaarde versie */ }
+}
+
+async function laadLive() {
+  if (!inst.url) return;
   try {
     const u = inst.url + (inst.url.includes('?') ? '&' : '?') + 'sleutel=' + encodeURIComponent(inst.sleutel || '');
     const r = await fetch(u, { cache: 'no-store' });
     const d = await r.json();
     if (d.fout) throw new Error(d.fout);
-    data = d; data._opgehaald = Date.now();
-    localStorage.setItem(OPSLAG + '.data', JSON.stringify(data));
+    live = d; live._opgehaald = Date.now();
+    localStorage.setItem(OPSLAG + '.data', JSON.stringify(live));
     $('melding').hidden = true;
   } catch (e) {
     $('melding').hidden = false;
-    $('melding').textContent = 'Kon niet vernieuwen (' + e.message + '). Je ziet de laatst bekende tijden.';
+    $('melding').textContent = 'Kon live gegevens niet vernieuwen (' + e.message + '). Je ziet de dienstregeling en je laatst bekende rooster.';
   }
+}
+
+async function laad() {
+  if (!inst.url) { toonInstellingen(); return; }
+  await Promise.all([dienst ? null : laadDienstregeling(), laadLive()]);
   toon();
 }
 
-// ---------- wat wil je nu zien? ----------
-function situatie(nu) {
-  const rooster = (data && data.rooster || []).map(e => ({ ...e, s: t(e.start), e: t(e.eind) }));
-  const vandaag = rooster.filter(e => zelfdeDag(e.s, nu));
-  const lopen = Number(inst.lopen ?? 7);
-  const s = { vandaag, lopen };
-  if (vandaag.length) {
-    s.eerste = vandaag[0];
-    s.laatste = vandaag.reduce((a, b) => (b.e > a.e ? b : a));
+// ---------- bussen van een dag, met live vertraging waar die klopt ----------
+function bussen(richting, dag) {
+  if (!dienst) return [];
+  const code = dagCode(dag);
+  const lijst = dienst.ritten
+    .filter(r => r[0] === richting && (dienst.diensten[r[2]] || []).includes(code))
+    .map(([, lijn, , v, a, rit]) => ({ lijn, rit, gepland: opTijd(dag, v), plandAankomst: opTijd(dag, a) }));
+  const liveLijst = (live && live[richting]) || [];
+  for (const b of lijst) {
+    // Live tijd alleen gebruiken als de geplande tijd precies overeenkomt met de dienstregeling
+    const l = liveLijst.find(x => x.lijn === b.lijn && x.gepland && zelfdeMinuut(t(x.gepland), b.gepland));
+    let vertraging = 0;
+    if (l) {
+      const v = Math.round((t(l.vertrek) - t(l.gepland)) / 60000);
+      if (v >= -3 && v <= 45) { vertraging = v; b.live = l.status === 'DRIVING' || l.status === 'ARRIVED'; }
+      if (l.vervallen) b.vervallen = true;
+    }
+    b.vertraging = vertraging;
+    b.vertrek = plusMin(b.gepland, vertraging);
+    b.aankomst = plusMin(b.plandAankomst, vertraging);
   }
-  const volgendeDag = rooster.find(e => e.s > nu && !zelfdeDag(e.s, nu));
-  s.volgende = volgendeDag && rooster.find(e => zelfdeDag(e.s, volgendeDag.s));
+  return lijst.sort((x, y) => x.vertrek - y.vertrek);
+}
+const zelfdeMinuut = (a, b) => Math.abs(a - b) < 60000;
 
-  if (s.eerste && nu < s.eerste.s) {
-    s.richting = 'heen'; s.uiterlijk = plusMin(s.eerste.s, -lopen);
-  } else if (s.laatste) {
-    s.richting = 'terug'; s.vanaf = nu < s.laatste.e ? plusMin(s.laatste.e, lopen) : nu;
-  } else {
-    s.richting = nu.getHours() < 13 ? 'heen' : 'terug';
-  }
-  return s;
+// ---------- rooster ----------
+function lessen() {
+  return ((live && live.rooster) || []).map(e => ({ ...e, s: t(e.start), e: t(e.eind) })).sort((a, b) => a.s - b.s);
+}
+function lesdag(alle, dag) {
+  const v = alle.filter(e => zelfdeDag(e.s, dag));
+  if (!v.length) return null;
+  return { eerste: v[0], laatste: v.reduce((a, b) => (b.e > a.e ? b : a)), aantal: v.length };
 }
 
-function kiesBeste(bussen, s, richting, nu) {
-  const ok = bussen.filter(b => !b.vervallen && t(b.vertrek) >= plusMin(nu, -0.5));
-  if (richting === 'heen' && s.uiterlijk && s.richting === 'heen') {
-    const passend = ok.filter(b => b.aankomst && t(b.aankomst) <= s.uiterlijk);
-    if (!passend.length) return { bus: null, reden: 'geen' };
-    const laatste = passend[passend.length - 1];
-    const laatsteVoorkeur = [...passend].reverse().find(b => b.lijn === VOORKEUR);
-    // Liefst 300, tenzij een 301 je meer dan 15 min later laat vertrekken
-    const bus = laatsteVoorkeur && minTot(t(laatste.vertrek), t(laatsteVoorkeur.vertrek)) <= 15 ? laatsteVoorkeur : laatste;
-    // Kijkt de live data nog niet ver genoeg vooruit? Dan is "later vertrekken" nog niet zichtbaar.
-    const verder = ok.length && passend.length === ok.length;
-    return { bus, verder };
+// ---------- beste bus kiezen ----------
+// Heen: de laatste bus waarmee je op tijd bent (liefst een snelle lijn, tenzij een andere je >10 min langer thuis laat)
+function kiesHeen(lijst, uiterlijkBijHalte, vroegstWeg) {
+  const L = lopen();
+  const kan = lijst.filter(b => !b.vervallen && b.aankomst <= uiterlijkBijHalte && plusMin(b.vertrek, -L.huisHalte) >= vroegstWeg);
+  if (!kan.length) return null;
+  const laatste = kan[kan.length - 1];
+  const snel = [...kan].reverse().find(b => isSnel(b.lijn));
+  return snel && minTot(laatste.vertrek, snel.vertrek) <= 10 ? snel : laatste;
+}
+// Terug: de eerste bus die je haalt (liefst een snelle lijn, tenzij die >10 min later gaat)
+function kiesTerug(lijst, vroegstBijHalte) {
+  const kan = lijst.filter(b => !b.vervallen && b.vertrek >= vroegstBijHalte);
+  if (!kan.length) return null;
+  const eerste = kan[0];
+  const snel = kan.find(b => isSnel(b.lijn));
+  return snel && minTot(snel.vertrek, eerste.vertrek) <= 10 ? snel : eerste;
+}
+
+// ---------- wat wil je nu zien? ----------
+function plan(nu) {
+  const L = lopen();
+  const alle = lessen();
+  const vandaag = lesdag(alle, nu);
+  const p = { vandaag };
+  if (vandaag && nu < plusMin(vandaag.eerste.s, -L.halteAvans)) {
+    p.richting = 'heen'; p.les = vandaag.eerste;
+    p.uiterlijk = plusMin(vandaag.eerste.s, -L.halteAvans);
+  } else if (vandaag && nu < plusMin(vandaag.laatste.e, 120)) {
+    p.richting = 'terug'; p.les = vandaag.laatste;
+    p.vanaf = vandaag.laatste.e;
+  } else {
+    p.richting = nu.getHours() < 12 ? 'heen' : 'terug';
   }
-  if (richting === 'terug' && s.vanaf && s.richting === 'terug') {
-    const passend = ok.filter(b => t(b.vertrek) >= s.vanaf);
-    if (!passend.length) return { bus: null, reden: 'later' };
-    const eerste = passend[0];
-    const eersteVoorkeur = passend.find(b => b.lijn === VOORKEUR);
-    const bus = eersteVoorkeur && minTot(t(eersteVoorkeur.vertrek), t(eerste.vertrek)) <= 10 ? eersteVoorkeur : eerste;
-    return { bus };
-  }
-  return { bus: ok[0] || null };
+  // Volgende lesdag (na vandaag) voor vooruitkijken
+  const volgende = alle.find(e => e.s > nu && !zelfdeDag(e.s, nu));
+  if (volgende) p.volgende = lesdag(alle, volgende.s);
+  return p;
 }
 
 // ---------- tekenen ----------
 function toon() {
-  if (!data) return;
   const nu = new Date();
-  const s = situatie(nu);
-  const richting = gekozenTab || s.richting;
+  const L = lopen();
+  const p = plan(nu);
+  const richting = gekozenTab || p.richting;
   $('tab-heen').setAttribute('aria-selected', richting === 'heen');
   $('tab-terug').setAttribute('aria-selected', richting === 'terug');
   $('route').innerHTML = richting === 'heen'
-    ? '<b>Vredesplein</b> Waalwijk → <b>Onderwijsboulevard</b> Den Bosch'
-    : '<b>Onderwijsboulevard</b> Den Bosch → <b>Vredesplein</b> Waalwijk';
+    ? `<b>Huis</b> → ${L.huisHalte} min → <b>Vredesplein</b> → bus → <b>Willemspoort</b> → ${L.halteAvans} min → <b>Avans</b>`
+    : `<b>Avans</b> → ${L.avansHalte} min → <b>Willemspoort</b> → bus → <b>Vredesplein</b> → ${L.halteHuis} min → <b>Huis</b>`;
 
-  const bussen = (data[richting] || []);
-  const keuze = kiesBeste(bussen, s, richting, nu);
+  if (!dienst) { $('lijst').innerHTML = '<li class="leeg">Dienstregeling laden…</li>'; return; }
+  const lijst = bussen(richting, nu);
+  let beste = null, html = '', klasse = '';
 
-  // Advies
-  let html = '', klasse = '';
-  if (richting === 'heen' && s.eerste && s.richting === 'heen') {
-    const les = `1e les ${hm(s.eerste.s)}${s.eerste.locatie ? ' · ' + esc(s.eerste.locatie) : ''}`;
-    if (keuze.verder) {
-      const vertrekRond = plusMin(s.uiterlijk, -REISTIJD_SCHATTING);
-      html = `<div class="groot">Je hebt nog tijd</div><div class="klein">${les}. Neem een bus die vóór ${hm(s.uiterlijk)} aankomt, dus rond ${hm(vertrekRond)} vertrekken. De precieze bus verschijnt hier zodra die in de live tijden staat.</div>`;
-      klasse = 'neutraal';
-    } else if (keuze.bus) {
-      const m = minTot(t(keuze.bus.vertrek), nu);
-      html = `<div class="groot">Neem ${keuze.bus.lijn} om ${hm(t(keuze.bus.vertrek))} ${m <= 0 ? '(nu!)' : '(over ' + m + ' min)'}</div><div class="klein">Aankomst ${hm(t(keuze.bus.aankomst))} · ${les}</div>`;
-      klasse = m <= 5 ? 'let' : '';
+  if (richting === 'heen') {
+    if (p.richting === 'heen' && p.les) {
+      beste = kiesHeen(lijst, p.uiterlijk, nu);
+      const les = `1e les ${hm(p.les.s)}${p.les.locatie ? ' · ' + esc(p.les.locatie) : ''}`;
+      if (beste) {
+        const weg = plusMin(beste.vertrek, -L.huisHalte), m = minTot(weg, nu);
+        html = `<div class="label">Vertrek van huis</div>
+          <div class="groot">${hm(weg)}<small>${m <= 0 ? 'nu!' : 'over ' + duur(m)}</small></div>
+          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Vredesplein${beste.vertraging ? ` <span class="te-laat">(+${beste.vertraging})</span>` : ''}</div>
+          <div class="klein">Willemspoort ${hm(beste.aankomst)} · bij Avans ${hm(plusMin(beste.aankomst, L.halteAvans))} · ${les}</div>`;
+        klasse = m <= 5 ? 'let' : '';
+      } else {
+        html = `<div class="groot" style="font-size:18px">Geen bus meer die op tijd is</div><div class="klein">${les}. Neem de eerstvolgende hieronder.</div>`;
+        klasse = 'let';
+      }
     } else {
-      html = `<div class="groot">Geen bus meer die op tijd is</div><div class="klein">${les}. Neem de eerstvolgende hieronder.</div>`;
-      klasse = 'let';
-    }
-  } else if (richting === 'terug' && s.laatste && s.richting === 'terug') {
-    const klaar = nu < s.laatste.e ? `Laatste les eindigt ${hm(s.laatste.e)}` : 'Je lessen zijn klaar';
-    if (keuze.bus) {
-      const m = minTot(t(keuze.bus.vertrek), nu);
-      html = `<div class="groot">Neem ${keuze.bus.lijn} om ${hm(t(keuze.bus.vertrek))} ${m <= 0 ? '(nu!)' : '(over ' + m + ' min)'}</div><div class="klein">${klaar} · thuis in Waalwijk ${keuze.bus.aankomst ? hm(t(keuze.bus.aankomst)) : ''}</div>`;
-      klasse = m <= 5 ? 'let' : '';
-    } else {
-      html = `<div class="groot">${klaar}</div><div class="klein">De bus naar huis verschijnt hier zodra die in de live tijden staat.</div>`;
+      html = vooruit(p, nu, 'heen');
       klasse = 'neutraal';
     }
-  } else if (s.volgende) {
-    const v = s.volgende;
-    const dag = v.s.toLocaleDateString('nl-NL', { weekday: 'long' });
-    const vertrekRond = plusMin(v.s, -(s.lopen + REISTIJD_SCHATTING));
-    html = `<div class="groot">Geen les meer vandaag</div><div class="klein">Volgende les: ${dag} ${hm(v.s)}. Vertrek die dag rond ${hm(vertrekRond)} van Vredesplein.</div>`;
-    klasse = 'neutraal';
+  } else {
+    if (p.richting === 'terug' && p.les) {
+      const vroegst = new Date(Math.max(plusMin(nu, L.avansHalte), plusMin(p.vanaf, L.avansHalte)));
+      beste = kiesTerug(lijst, vroegst);
+      const klaar = nu < p.vanaf ? `Laatste les tot ${hm(p.vanaf)}` : 'Je lessen zijn klaar';
+      if (beste) {
+        const weg = plusMin(beste.vertrek, -L.avansHalte), m = minTot(weg, nu);
+        html = `<div class="label">Vertrek van Avans</div>
+          <div class="groot">${hm(weg)}<small>${m <= 0 ? 'nu!' : 'over ' + duur(m)}</small></div>
+          <div class="bus">Bus ${beste.lijn} om ${hm(beste.vertrek)} vanaf Willemspoort${beste.vertraging ? ` <span class="te-laat">(+${beste.vertraging})</span>` : ''}</div>
+          <div class="klein">Vredesplein ${hm(beste.aankomst)} · thuis ${hm(plusMin(beste.aankomst, L.halteHuis))} · ${klaar}</div>`;
+        klasse = m <= 5 ? 'let' : '';
+      } else {
+        html = `<div class="groot" style="font-size:18px">Geen bus meer vandaag</div><div class="klein">${klaar}.</div>`;
+        klasse = 'let';
+      }
+    } else {
+      beste = kiesTerug(lijst, plusMin(nu, L.avansHalte));
+      html = vooruit(p, nu, 'terug');
+      klasse = 'neutraal';
+    }
   }
   $('advies').innerHTML = html ? `<div class="advies ${klasse}">${html}</div>` : '';
 
-  // Lijst
-  const komend = bussen.filter(b => t(b.vertrek) >= plusMin(nu, -1));
-  const plek = keuze.bus && !keuze.verder ? komend.indexOf(keuze.bus) : -1;
-  const begin = plek > 3 ? plek - 2 : 0;   // zorg dat de aangeraden bus altijd in beeld staat
-  const zichtbaar = komend.slice(begin, begin + 5);
+  // Lijst van bussen rond de aanbevolen bus
+  const loop = richting === 'heen' ? L.huisHalte : L.avansHalte;
+  const komend = lijst.filter(b => b.vertrek >= plusMin(nu, loop - 1) || b === beste);
+  const plek = beste ? komend.indexOf(beste) : -1;
+  const begin = plek > 2 ? plek - 2 : 0;
+  const zichtbaar = komend.slice(begin, begin + 6);
+  const telaatGrens = richting === 'heen' && p.richting === 'heen' ? p.uiterlijk : null;
   $('lijst').innerHTML = zichtbaar.length ? zichtbaar.map(b => {
-    const v = t(b.vertrek), g = t(b.gepland), m = minTot(v, nu);
-    const vertraging = Math.round((v - g) / 60000);
-    const beste = keuze.bus && b === keuze.bus && !keuze.verder;
-    const telaat = richting === 'heen' && s.uiterlijk && s.richting === 'heen' && b.aankomst && t(b.aankomst) > s.uiterlijk;
-    return `<li class="${beste ? 'beste' : ''} ${m < 0 ? 'weg' : ''}">
-      <div class="lijn l${b.lijn}">${b.lijn}</div>
+    const weg = plusMin(b.vertrek, -loop), m = minTot(weg, nu);
+    const telaat = telaatGrens && b.aankomst > telaatGrens;
+    return `<li class="${b === beste ? 'beste' : ''} ${m < 0 ? 'weg' : ''}">
+      <div class="lijn ${isSnel(b.lijn) ? 'snel' : 'gewoon'}">${b.lijn}</div>
       <div>
-        <div class="tijd">${hm(v)}${vertraging >= 1 ? `<s>${hm(g)}</s>` : ''}</div>
+        <div class="tijd">${hm(b.vertrek)}${b.vertraging ? `<s>${hm(b.gepland)}</s>` : ''}</div>
         <div class="sub">${b.vervallen ? '<span class="vervallen">Rijdt niet</span>' :
-          (b.aankomst ? 'aankomst ' + (b.geschat ? '±' : '') + hm(t(b.aankomst)) : '') +
-          (vertraging >= 1 ? ` · <span class="te-laat">+${vertraging} min</span>` : '') +
+          `aankomst ${hm(b.aankomst)}` +
+          (b.vertraging > 0 ? ` · <span class="te-laat">+${b.vertraging} min</span>` : '') +
+          (b.live && !b.vertraging ? ' · <span class="live">op tijd</span>' : '') +
           (telaat ? ' · <span class="te-laat">te laat voor je les</span>' : '')}</div>
       </div>
-      <div class="over">${b.vervallen ? '–' : m <= 0 ? 'nu' : m + ' min'}<small>${b.status === 'DRIVING' ? 'onderweg' : b.status === 'ARRIVED' ? 'bij halte' : 'gepland'}</small></div>
+      <div class="over">${b.vervallen ? '–' : hm(weg)}<small>${b.vervallen ? '' : m <= 0 ? 'nu lopen' : 'weg over ' + duur(m)}</small></div>
     </li>`;
-  }).join('') : '<li class="leeg" style="display:block">Geen bussen in het komende uur gevonden.</li>';
+  }).join('') : '<li class="leeg">Geen bussen meer vandaag.</li>';
 
   // Voet
-  $('rooster-kort').textContent = data.roosterFout ? 'Agenda: fout' :
-    s.vandaag.length ? `Vandaag ${hm(s.eerste.s)}–${hm(s.laatste.e)}` : 'Vandaag geen les';
-  $('bijgewerkt').textContent = data._opgehaald ? 'bijgewerkt ' + hm(new Date(data._opgehaald)) : '';
-  if (data.busFout) { $('melding').hidden = false; $('melding').textContent = data.busFout; }
+  $('rooster-kort').textContent = live && live.roosterFout ? 'Agenda: fout'
+    : p.vandaag ? `Vandaag les ${hm(p.vandaag.eerste.s)}–${hm(p.vandaag.laatste.e)}` : 'Vandaag geen les';
+  $('bijgewerkt').textContent = live && live._opgehaald ? 'live ' + hm(new Date(live._opgehaald)) : 'dienstregeling';
 }
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Geen les (meer) vandaag: kijk vooruit naar de volgende lesdag
+function vooruit(p, nu, richting) {
+  const L = lopen();
+  if (!p.volgende) return `<div class="groot" style="font-size:18px">Geen les gepland</div><div class="klein">Hieronder de eerstvolgende bussen.</div>`;
+  const v = p.volgende, dag = v.eerste.s;
+  const naam = zelfdeDag(dag, plusMin(nu, 24 * 60)) ? 'Morgen' : dag.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' });
+  const heen = kiesHeen(bussen('heen', dag), plusMin(v.eerste.s, -L.halteAvans), new Date(0));
+  const terug = kiesTerug(bussen('terug', dag), plusMin(v.laatste.e, L.avansHalte));
+  return `<div class="label">${naam} · les ${hm(v.eerste.s)}–${hm(v.laatste.e)}</div>
+    ${heen ? `<div class="groot">${hm(plusMin(heen.vertrek, -L.huisHalte))}<small>van huis</small></div>
+    <div class="bus">Bus ${heen.lijn} om ${hm(heen.vertrek)} vanaf Vredesplein</div>` : '<div class="klein">Nog geen dienstregeling voor die dag.</div>'}
+    ${terug ? `<div class="klein">Terug: van Avans om ${hm(plusMin(terug.vertrek, -L.avansHalte))} (bus ${terug.lijn} om ${hm(terug.vertrek)})</div>` : ''}`;
+}
+
+function duur(m) {
+  if (m < 60) return m + ' min';
+  const u = Math.floor(m / 60), r = m % 60;
+  return u + ' u' + (r ? ' ' + r + ' min' : '');
+}
 
 // ---------- instellingen ----------
 function toonInstellingen() {
   $('hoofd').hidden = true; $('instellingen').hidden = false;
-  const f = $('inst-form');
-  f.url.value = inst.url || ''; f.sleutel.value = inst.sleutel || ''; f.lopen.value = inst.lopen ?? 7;
+  const f = $('inst-form'), L = lopen();
+  f.url.value = inst.url || ''; f.sleutel.value = inst.sleutel || '';
+  for (const k of Object.keys(STANDAARD_LOPEN)) f[k].value = L[k];
 }
 $('inst-form').addEventListener('submit', e => {
   e.preventDefault();
-  const f = e.target;
-  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: Number(f.lopen.value || 7) };
+  const f = e.target, l = {};
+  for (const k of Object.keys(STANDAARD_LOPEN)) l[k] = Number(f[k].value || STANDAARD_LOPEN[k]);
+  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l };
   localStorage.setItem(OPSLAG, JSON.stringify(inst));
   $('instellingen').hidden = true; $('hoofd').hidden = false;
   laad();
-});
-$('demo').addEventListener('click', () => {
-  inst.demo = true; $('instellingen').hidden = true; $('hoofd').hidden = false; laad();
 });
 $('open-inst').addEventListener('click', toonInstellingen);
 $('vernieuw').addEventListener('click', laad);
@@ -296,30 +373,9 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(laad, 30000);
 setInterval(toon, 10000);
-toon();
 laad();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-
-// ---------- voorbeelddata ----------
-function demoData() {
-  const nu = new Date();
-  const iso = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 19); };
-  const bus = (lijn, over, reis, vert = 0, status = 'PLANNED') => {
-    const g = plusMin(nu, over), v = plusMin(g, vert);
-    return { lijn, vertrek: iso(v), gepland: iso(g), aankomst: iso(plusMin(v, reis)), status, vervallen: false };
-  };
-  const les = plusMin(nu, 50); les.setMinutes(Math.ceil(les.getMinutes() / 15) * 15, 0, 0);
-  return {
-    _opgehaald: Date.now(),
-    heen: [bus('300', 2, 18, 1, 'DRIVING'), bus('301', 9, 22), bus('300', 13, 18, 0, 'DRIVING'), bus('301', 24, 22), bus('300', 28, 18), bus('300', 43, 18)],
-    terug: [bus('301', 4, 22, 2, 'DRIVING'), bus('300', 11, 18), bus('300', 21, 18), bus('301', 33, 22), bus('300', 41, 18)],
-    rooster: [
-      { titel: 'Hoorcollege', start: iso(les), eind: iso(plusMin(les, 90)), locatie: 'OB 2.14' },
-      { titel: 'Werkcollege', start: iso(plusMin(les, 120)), eind: iso(plusMin(les, 210)), locatie: 'OB 1.08' }
-    ]
-  };
-}
 </script>
 </body>
 </html>

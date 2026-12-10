@@ -1,0 +1,30 @@
+# Haalt elke week de officiële OV-dienstregeling op en werkt dienstregeling.json bij.
+name: Dienstregeling bijwerken
+
+on:
+  schedule:
+    - cron: '0 3 * * 1,4'   # maandag en donderdag 03:00 UTC
+  workflow_dispatch:         # handmatig starten via het tabblad Actions
+
+permissions:
+  contents: write
+
+jobs:
+  bijwerken:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dienstregeling downloaden
+        run: curl -sSfL -o /tmp/gtfs-nl.zip https://gtfs.ovapi.nl/nl/gtfs-nl.zip
+      - name: dienstregeling.json maken
+        run: node tools/bouw-dienstregeling.mjs /tmp/gtfs-nl.zip 60
+      - name: Opslaan als er iets veranderd is
+        run: |
+          git config user.name "dienstregeling-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dienstregeling.json
+          git diff --cached --quiet || git commit -m "Dienstregeling bijgewerkt"
+          git push
