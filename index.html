@@ -171,24 +171,40 @@ function afstandKm([a1, o1], [a2, o2]) {
   const h = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 }
+// Lukt een nieuwe meting niet (bijv. binnen), dan geldt de laatst bekende plek nog 2 uur
+const PLEK_RESERVE = 2 * 3600000;
+let locatieStatus = '';                    // '', 'zoeken', 'geweigerd', 'mislukt'
 function huidigePlek() {
   if (inst.locatie === false) return null;
   const p = JSON.parse(localStorage.getItem(OPSLAG + '.plek') || 'null');
-  return p && Date.now() - p.tijd < PLEK_GELDIG ? p.naam : null;
+  if (!p) return null;
+  const oud = Date.now() - p.tijd;
+  return oud < PLEK_GELDIG || (locatieStatus && oud < PLEK_RESERVE) ? p.naam : null;
+}
+function verwerkPositie(pos) {
+  locatieStatus = '';
+  const hier = [pos.coords.latitude, pos.coords.longitude];
+  const dW = afstandKm(hier, PLEKKEN.waalwijk), dB = afstandKm(hier, PLEKKEN.denbosch);
+  const naam = Math.min(dW, dB) <= PLEK_STRAAL_KM ? (dW < dB ? 'waalwijk' : 'denbosch') : null;
+  const oud = JSON.parse(localStorage.getItem(OPSLAG + '.plek') || 'null');
+  localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now() }));
+  // Ben je in een andere stad dan je tab-keuze? Dan volgt de app weer je locatie
+  if (naam && oud && oud.naam && naam !== oud.naam) localStorage.removeItem(OPSLAG + '.tab');
+  checkJumbo(pos);
+  toon();
 }
 function bepaalPlek() {
   if (inst.locatie === false || !navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(pos => {
-    const hier = [pos.coords.latitude, pos.coords.longitude];
-    const dW = afstandKm(hier, PLEKKEN.waalwijk), dB = afstandKm(hier, PLEKKEN.denbosch);
-    const naam = Math.min(dW, dB) <= PLEK_STRAAL_KM ? (dW < dB ? 'waalwijk' : 'denbosch') : null;
-    const oud = huidigePlek();
-    localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now() }));
-    // Ben je verplaatst naar de andere stad? Dan geldt je oude tab-keuze niet meer
-    if (naam && oud && naam !== oud) localStorage.removeItem(OPSLAG + '.tab');
-    checkJumbo(pos);
+  if (!locatieStatus) locatieStatus = 'zoeken';
+  const fout = e => {
+    if (locatieStatus === '') return;      // de andere meting is al gelukt
+    locatieStatus = e && e.code === 1 ? 'geweigerd' : 'mislukt';
     toon();
-  }, () => {}, { maximumAge: 60000, timeout: 10000, enableHighAccuracy: true });
+  };
+  // 1) Snel: via wifi/netwerk (werkt ook binnen) — genoeg voor Waalwijk of Den Bosch
+  navigator.geolocation.getCurrentPosition(verwerkPositie, fout, { enableHighAccuracy: false, maximumAge: 120000, timeout: 8000 });
+  // 2) Precies: via GPS — voor het herkennen van een Jumbo
+  navigator.geolocation.getCurrentPosition(verwerkPositie, fout, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
 }
 
 // Instellen via link: ...#url=<exec-link>&sleutel=<woord>  (achter # gaat niet naar de server)
@@ -454,7 +470,8 @@ function toon() {
   // Voet
   $('rooster-kort').textContent = live && live.roosterFout ? 'Agenda: fout'
     : p.vandaag ? `Vandaag les ${hm(p.vandaag.eerste.s)}–${hm(p.vandaag.laatste.e)}` : 'Vandaag geen les';
-  const plekNaam = { waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek];
+  const plekNaam = { waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek]
+    || (inst.locatie === false ? '' : { zoeken: '📍 zoeken…', geweigerd: '📍 locatie geweigerd', mislukt: '📍 geen locatie' }[locatieStatus] || '');
   $('bijgewerkt').textContent = [plekNaam, live && live._opgehaald ? 'live ' + hm(new Date(live._opgehaald)) : 'dienstregeling'].filter(Boolean).join(' · ');
 }
 
