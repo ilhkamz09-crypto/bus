@@ -62,6 +62,14 @@
   .knop { border: 0; border-radius: 10px; padding: 10px; font: inherit; font-weight: 700; cursor: pointer;
     background: var(--goed); color: #08140e; }
   [hidden] { display: none !important; }
+  #jumbo { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.88); display: flex;
+    flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 14px; }
+  .jumbo-kaart { width: 100%; max-width: 520px; background: #fff; color: #000; border-radius: 14px;
+    border-top: 12px solid #ffc500; padding: 26px 22px 18px; }
+  #jumbo-code svg { width: 100%; height: 130px; display: block; }
+  .jumbo-onder { display: flex; justify-content: space-between; margin-top: 14px; font-size: 20px; }
+  #jumbo-nummer { letter-spacing: .5px; }
+  .jumbo-tip { color: #bbb; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -71,6 +79,7 @@
       <button role="tab" id="tab-heen" aria-selected="true">Heen</button>
       <button role="tab" id="tab-terug" aria-selected="false">Terug</button>
     </div>
+    <button class="icoon" id="open-jumbo" title="Jumbo-kaart" aria-label="Jumbo-kaart" hidden>🛒</button>
     <button class="icoon" id="vernieuw" title="Vernieuwen" aria-label="Vernieuwen">↻</button>
     <button class="icoon" id="open-inst" title="Instellingen" aria-label="Instellingen">⚙</button>
   </div>
@@ -100,8 +109,21 @@
     <label style="display:flex;align-items:center;gap:8px;color:var(--tekst)">
       <input name="locatie" type="checkbox" style="width:auto"> Locatie gebruiken: in Waalwijk heen, in Den Bosch terug
     </label>
+    <fieldset style="border:1px solid var(--rand);border-radius:10px;padding:10px;display:grid;gap:8px">
+      <legend>Jumbo-kaart (alleen op deze telefoon bewaard)</legend>
+      <label>Kaartnummer <input name="kaart" inputmode="numeric" pattern="\d{13}" placeholder="13 cijfers"></label>
+      <label>Naam op kaart <input name="kaartNaam"></label>
+    </fieldset>
     <button class="knop" type="submit">Opslaan</button>
   </form>
+</div>
+
+<div id="jumbo" hidden>
+  <div class="jumbo-kaart">
+    <div id="jumbo-code"></div>
+    <div class="jumbo-onder"><span id="jumbo-naam"></span><span id="jumbo-nummer"></span></div>
+  </div>
+  <div class="jumbo-tip">Tik om te sluiten · zet je scherm helder</div>
 </div>
 
 <script>
@@ -149,16 +171,62 @@ function bepaalPlek() {
     localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now() }));
     // Ben je verplaatst naar de andere stad? Dan geldt je oude tab-keuze niet meer
     if (naam && oud && naam !== oud) localStorage.removeItem(OPSLAG + '.tab');
+    checkJumbo(pos);
     toon();
-  }, () => {}, { maximumAge: 5 * 60000, timeout: 10000 });
+  }, () => {}, { maximumAge: 60000, timeout: 10000, enableHighAccuracy: true });
 }
 
 // Instellen via link: ...#url=<exec-link>&sleutel=<woord>  (achter # gaat niet naar de server)
 const hash = new URLSearchParams(location.hash.slice(1));
-if (hash.get('url')) {
-  inst = { ...inst, url: hash.get('url'), sleutel: hash.get('sleutel') || '' };
+if (hash.get('url') || hash.get('kaart')) {
+  if (hash.get('url')) inst = { ...inst, url: hash.get('url'), sleutel: hash.get('sleutel') || '' };
+  if (hash.get('kaart')) inst = { ...inst, kaart: hash.get('kaart'), kaartNaam: hash.get('naam') || '' };
   localStorage.setItem(OPSLAG, JSON.stringify(inst));
   history.replaceState(null, '', location.pathname + location.search);
+}
+
+// ---------- Jumbo-kaart: verschijnt vanzelf als je bij een Jumbo bent ----------
+// Je kaartnummer staat alleen op je telefoon (localStorage), niet online.
+// Lukt de winkellijst niet, dan in elk geval Jumbo Waalwijk en de Jumbo het dichtst bij Avans (Hofvijver).
+let jumbos = [[51.69101, 5.07668], [51.67677, 5.05381], [51.68608, 5.28933]];
+fetch('jumbo.json').then(r => r.json()).then(j => { if (j.winkels && j.winkels.length) jumbos = j.winkels; }).catch(() => {});
+const JUMBO_STRAAL_M = 120;
+function ean13Svg(code) {
+  const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const G = L.map(p => [...p].map(c => c === '0' ? '1' : '0').reverse().join(''));
+  const R = L.map(p => [...p].map(c => c === '0' ? '1' : '0').join(''));
+  const PAR = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+  const d = code.split('').map(Number), par = PAR[d[0]];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (par[i - 1] === 'L' ? L : G)[d[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += R[d[i]];
+  bits += '101';
+  let rects = '';
+  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') {
+    let j = i; while (bits[j + 1] === '1') j++;
+    rects += `<rect x="${i}" y="0" width="${j - i + 1}" height="40"/>`; i = j;
+  }
+  return `<svg viewBox="-9 0 113 40" preserveAspectRatio="none" shape-rendering="crispEdges">${rects}</svg>`;
+}
+const geldigEan13 = c => /^\d{13}$/.test(c) && (10 - c.slice(0, 12).split('').reduce((s, x, i) => s + x * (i % 2 ? 3 : 1), 0) % 10) % 10 === +c[12];
+function toonKaart() {
+  if (!inst.kaart) return;
+  $('jumbo-code').innerHTML = geldigEan13(inst.kaart) ? ean13Svg(inst.kaart) : '<div class="klein">Ongeldig kaartnummer</div>';
+  $('jumbo-naam').textContent = inst.kaartNaam || '';
+  $('jumbo-nummer').textContent = inst.kaart;
+  $('jumbo').hidden = false;
+}
+function sluitKaart() {
+  $('jumbo').hidden = true;
+  localStorage.setItem(OPSLAG + '.jumboWeg', Date.now());   // na wegklikken 1 uur niet opnieuw vanzelf
+}
+function checkJumbo(pos) {
+  if (!inst.kaart || !$('jumbo').hidden) return;
+  if (Date.now() - Number(localStorage.getItem(OPSLAG + '.jumboWeg') || 0) < 3600000) return;
+  const hier = [pos.coords.latitude, pos.coords.longitude];
+  const straal = Math.max(JUMBO_STRAAL_M, Math.min(pos.coords.accuracy || 0, 250));
+  if (jumbos.some(w => afstandKm(hier, w) * 1000 <= straal)) toonKaart();
 }
 const lopen = () => ({ ...STANDAARD_LOPEN, ...(inst.lopen && typeof inst.lopen === 'object' ? inst.lopen : {}) });
 
@@ -402,18 +470,24 @@ function toonInstellingen() {
   f.url.value = inst.url || ''; f.sleutel.value = inst.sleutel || '';
   for (const k of Object.keys(STANDAARD_LOPEN)) f[k].value = L[k];
   f.locatie.checked = inst.locatie !== false;
+  f.kaart.value = inst.kaart || ''; f.kaartNaam.value = inst.kaartNaam || '';
 }
 $('inst-form').addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, l = {};
   for (const k of Object.keys(STANDAARD_LOPEN)) l[k] = Number(f[k].value || STANDAARD_LOPEN[k]);
-  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l, locatie: f.locatie.checked };
+  inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l, locatie: f.locatie.checked,
+    kaart: f.kaart.value.replace(/\D/g, ''), kaartNaam: f.kaartNaam.value.trim() };
+  $('open-jumbo').hidden = !inst.kaart;
   localStorage.setItem(OPSLAG, JSON.stringify(inst));
   $('instellingen').hidden = true; $('hoofd').hidden = false;
   bepaalPlek();
   laad();
 });
 $('open-inst').addEventListener('click', toonInstellingen);
+$('open-jumbo').addEventListener('click', toonKaart);
+$('jumbo').addEventListener('click', sluitKaart);
+$('open-jumbo').hidden = !inst.kaart;
 $('vernieuw').addEventListener('click', laad);
 $('tab-heen').addEventListener('click', () => kiesTab('heen'));
 $('tab-terug').addEventListener('click', () => kiesTab('terug'));
