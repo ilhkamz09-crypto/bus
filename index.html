@@ -173,7 +173,9 @@ function afstandKm([a1, o1], [a2, o2]) {
 }
 // Lukt een nieuwe meting niet (bijv. binnen), dan geldt de laatst bekende plek nog 2 uur
 const PLEK_RESERVE = 2 * 3600000;
-let locatieStatus = '';                    // '', 'zoeken', 'geweigerd', 'mislukt'
+let locatieStatus = '';                    // '', 'zoeken', 'geweigerd', 'mislukt', 'onnauwkeurig'
+const MAX_ONNAUWKEURIG_M = 2500;           // grovere metingen (bijv. op basis van je internetverbinding) tellen niet
+let laatsteMeting = null;                  // voor de tekst onderin
 function huidigePlek() {
   if (inst.locatie === false) return null;
   const p = JSON.parse(localStorage.getItem(OPSLAG + '.plek') || 'null');
@@ -182,22 +184,29 @@ function huidigePlek() {
   return oud < PLEK_GELDIG || (locatieStatus && oud < PLEK_RESERVE) ? p.naam : null;
 }
 function verwerkPositie(pos) {
-  locatieStatus = '';
-  const hier = [pos.coords.latitude, pos.coords.longitude];
+  const hier = [pos.coords.latitude, pos.coords.longitude], acc = Math.round(pos.coords.accuracy || 0);
   const dW = afstandKm(hier, PLEKKEN.waalwijk), dB = afstandKm(hier, PLEKKEN.denbosch);
+  laatsteMeting = { acc, dW, dB };
+  checkJumbo(pos);
+  if (acc > MAX_ONNAUWKEURIG_M) {          // te grof: niet gebruiken voor heen/terug
+    if (locatieStatus) locatieStatus = 'onnauwkeurig';
+    toon(); return;
+  }
+  locatieStatus = '';
   const naam = Math.min(dW, dB) <= PLEK_STRAAL_KM ? (dW < dB ? 'waalwijk' : 'denbosch') : null;
   const oud = JSON.parse(localStorage.getItem(OPSLAG + '.plek') || 'null');
-  localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now() }));
+  // Een grovere meting overschrijft niet een preciezere van de laatste paar minuten
+  if (oud && oud.acc != null && oud.acc < acc && Date.now() - oud.tijd < 5 * 60000) { toon(); return; }
+  localStorage.setItem(OPSLAG + '.plek', JSON.stringify({ naam, tijd: Date.now(), acc }));
   // Ben je in een andere stad dan je tab-keuze? Dan volgt de app weer je locatie
   if (naam && oud && oud.naam && naam !== oud.naam) localStorage.removeItem(OPSLAG + '.tab');
-  checkJumbo(pos);
   toon();
 }
 function bepaalPlek() {
   if (inst.locatie === false || !navigator.geolocation) return;
   if (!locatieStatus) locatieStatus = 'zoeken';
   const fout = e => {
-    if (locatieStatus === '') return;      // de andere meting is al gelukt
+    if (locatieStatus === '' || (locatieStatus === 'onnauwkeurig' && e && e.code !== 1)) return;   // andere meting zegt al meer
     locatieStatus = e && e.code === 1 ? 'geweigerd' : 'mislukt';
     toon();
   };
@@ -470,8 +479,13 @@ function toon() {
   // Voet
   $('rooster-kort').textContent = live && live.roosterFout ? 'Agenda: fout'
     : p.vandaag ? `Vandaag les ${hm(p.vandaag.eerste.s)}–${hm(p.vandaag.laatste.e)}` : 'Vandaag geen les';
-  const plekNaam = { waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek]
-    || (inst.locatie === false ? '' : { zoeken: '📍 zoeken…', geweigerd: '📍 locatie geweigerd', mislukt: '📍 geen locatie' }[locatieStatus] || '');
+  // Laat zien waarom deze kant gekozen is
+  const nauw = laatsteMeting ? ` ±${laatsteMeting.acc >= 1000 ? (laatsteMeting.acc / 1000).toFixed(1) + ' km' : laatsteMeting.acc + ' m'}` : '';
+  const plekNaam = handmatigeTab() ? '👆 zelf gekozen'
+    : ({ waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek] && { waalwijk: '📍 Waalwijk', denbosch: '📍 Den Bosch' }[p.plek] + nauw)
+    || (inst.locatie === false ? '🕑 op tijd'
+      : ({ zoeken: '📍 zoeken…', geweigerd: '📍 locatie geweigerd', mislukt: '📍 geen locatie', onnauwkeurig: '📍 te onnauwkeurig' + nauw }[locatieStatus]
+        || (laatsteMeting ? `📍 buiten Waalwijk/Den Bosch${nauw}` : '📍 geen locatie')) + ' → op tijd');
   $('bijgewerkt').textContent = [plekNaam, live && live._opgehaald ? 'live ' + hm(new Date(live._opgehaald)) : 'dienstregeling'].filter(Boolean).join(' · ');
 }
 
