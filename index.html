@@ -3,20 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
-<title>Bus naar school</title>
+<meta name="theme-color" content="#080a09">
+<title>ML</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
-    --bg: #0f1115; --kaart: #1a1d24; --rand: #2a2e38; --tekst: #eef0f4; --zacht: #9aa1ad;
+    --bg: #080a09; --kaart: #111613; --rand: #24302a; --tekst: #eef0f4; --zacht: #9aa1ad;
     --snel: #e2a32b; --gewoon: #4a9eff; --goed: #3ecf8e; --let: #ff8a4c; --fout: #ff5d5d;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--tekst);
     font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { padding: max(12px, env(safe-area-inset-top)) 12px 16px; }
+  body { padding: max(12px, env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom)); }
+  .merk { max-width: 420px; margin: 0 auto 10px; display: flex; align-items: center; gap: 9px; padding: 0 4px; }
+  .merk img { width: 30px; height: 30px; border-radius: 8px; }
+  .merk b { font-size: 19px; letter-spacing: 1px; color: #4af096; }
+  .merk span { color: var(--zacht); font-size: 13px; }
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 10px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(8,10,9,.94); border-top: 1px solid var(--rand); }
+  .nav button { flex: 1; max-width: 200px; border: 1px solid var(--rand); background: var(--kaart); color: var(--tekst);
+    font: inherit; font-weight: 700; padding: 12px 0; border-radius: 14px; cursor: pointer; }
+  .nav button.actief { background: #13301f; border-color: #2f8f5a; color: #4af096; }
+  .nav .jumbo-knop { background: #ffc500; border-color: #ffc500; color: #111; }
   .kaart { max-width: 420px; margin: 0 auto; background: var(--kaart); border: 1px solid var(--rand);
     border-radius: 18px; padding: 14px; }
   .kop { display: flex; align-items: center; gap: 8px; }
@@ -73,13 +83,13 @@
 </style>
 </head>
 <body>
+<div class="merk"><img src="icon-192.png" alt=""><b>ML</b><span id="merk-sub">Bus naar Avans</span></div>
 <div class="kaart" id="hoofd">
   <div class="kop">
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-heen" aria-selected="true">Heen</button>
       <button role="tab" id="tab-terug" aria-selected="false">Terug</button>
     </div>
-    <button class="icoon" id="open-jumbo" title="Jumbo-kaart" aria-label="Jumbo-kaart" hidden>🛒</button>
     <button class="icoon" id="vernieuw" title="Vernieuwen" aria-label="Vernieuwen">↻</button>
     <button class="icoon" id="open-inst" title="Instellingen" aria-label="Instellingen">⚙</button>
   </div>
@@ -117,6 +127,11 @@
     <button class="knop" type="submit">Opslaan</button>
   </form>
 </div>
+
+<nav class="nav">
+  <button id="nav-bus" class="actief">🚌 Bus</button>
+  <button id="nav-jumbo" class="jumbo-knop">🛒 Jumbo-kaart</button>
+</nav>
 
 <div id="jumbo" hidden>
   <div class="jumbo-kaart">
@@ -478,16 +493,15 @@ $('inst-form').addEventListener('submit', e => {
   for (const k of Object.keys(STANDAARD_LOPEN)) l[k] = Number(f[k].value || STANDAARD_LOPEN[k]);
   inst = { url: f.url.value.trim(), sleutel: f.sleutel.value.trim(), lopen: l, locatie: f.locatie.checked,
     kaart: f.kaart.value.replace(/\D/g, ''), kaartNaam: f.kaartNaam.value.trim() };
-  $('open-jumbo').hidden = !inst.kaart;
-  localStorage.setItem(OPSLAG, JSON.stringify(inst));
+    localStorage.setItem(OPSLAG, JSON.stringify(inst));
   $('instellingen').hidden = true; $('hoofd').hidden = false;
   bepaalPlek();
   laad();
 });
 $('open-inst').addEventListener('click', toonInstellingen);
-$('open-jumbo').addEventListener('click', toonKaart);
+$('nav-jumbo').addEventListener('click', () => { if (inst.kaart) toonKaart(); else { toonInstellingen(); setTimeout(() => $('inst-form').kaart.focus(), 50); } });
+$('nav-bus').addEventListener('click', () => { $('jumbo').hidden = true; $('instellingen').hidden = true; $('hoofd').hidden = false; });
 $('jumbo').addEventListener('click', sluitKaart);
-$('open-jumbo').hidden = !inst.kaart;
 $('vernieuw').addEventListener('click', laad);
 $('tab-heen').addEventListener('click', () => kiesTab('heen'));
 $('tab-terug').addEventListener('click', () => kiesTab('terug'));
